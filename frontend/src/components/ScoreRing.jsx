@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 
-export default function ScoreRing({ score = 0, size = 164, strokeWidth = 13 }) {
+export default function ScoreRing({ score = 0, size = 176, strokeWidth = 13 }) {
   const gradId = useId().replace(/:/g, '')
   const clamped = Math.max(0, Math.min(100, Number(score) || 0))
   const [displayScore, setDisplayScore] = useState(0)
@@ -8,7 +8,7 @@ export default function ScoreRing({ score = 0, size = 164, strokeWidth = 13 }) {
 
   useEffect(() => {
     const start = performance.now()
-    const duration = 950
+    const duration = 1000
     let raf
 
     const tick = (now) => {
@@ -32,64 +32,64 @@ export default function ScoreRing({ score = 0, size = 164, strokeWidth = 13 }) {
   const palette =
     clamped >= 80
       ? {
-          from: '#10b981',
+          from: '#34d399',
           to: '#06b6d4',
-          text: 'from-emerald-600 to-teal-500',
+          text: 'from-emerald-300 to-cyan-300',
           track: 'rgba(16, 185, 129, 0.14)',
-          glow: 'rgba(16, 185, 129, 0.28)',
+          glow: 'rgba(16, 185, 129, 0.35)',
         }
       : clamped >= 65
         ? {
-            from: '#6366f1',
-            to: '#a855f7',
-            text: 'from-indigo-600 to-violet-600',
-            track: 'rgba(99, 102, 241, 0.14)',
-            glow: 'rgba(139, 92, 246, 0.28)',
+            from: '#22d3ee',
+            to: '#60a5fa',
+            text: 'from-cyan-300 to-sky-300',
+            track: 'rgba(34, 211, 238, 0.14)',
+            glow: 'rgba(34, 211, 238, 0.32)',
           }
         : clamped >= 45
           ? {
-              from: '#f59e0b',
-              to: '#f97316',
-              text: 'from-amber-600 to-orange-500',
-              track: 'rgba(245, 158, 11, 0.16)',
-              glow: 'rgba(245, 158, 11, 0.26)',
+              from: '#fbbf24',
+              to: '#fb923c',
+              text: 'from-amber-300 to-orange-300',
+              track: 'rgba(251, 191, 36, 0.15)',
+              glow: 'rgba(245, 158, 11, 0.3)',
             }
           : {
-              from: '#f43f5e',
-              to: '#ec4899',
-              text: 'from-rose-600 to-pink-500',
-              track: 'rgba(244, 63, 94, 0.14)',
-              glow: 'rgba(244, 63, 94, 0.25)',
+              from: '#fb7185',
+              to: '#f472b6',
+              text: 'from-rose-300 to-pink-300',
+              track: 'rgba(244, 63, 94, 0.15)',
+              glow: 'rgba(244, 63, 94, 0.28)',
             }
 
   return (
     <div
       className="relative inline-flex items-center justify-center rounded-full"
       style={{
-        width: size + 16,
-        height: size + 16,
-        boxShadow: `0 0 42px ${palette.glow}`,
+        width: size + 20,
+        height: size + 20,
+        boxShadow: `0 0 55px ${palette.glow}`,
       }}
     >
-      {/* Slowly rotating dashed halo */}
+      {/* Slowly rotating orbital ring */}
       <svg
-        width={size + 16}
-        height={size + 16}
-        className="absolute inset-0 animate-spin-slow opacity-45"
+        width={size + 20}
+        height={size + 20}
+        className="absolute inset-0 animate-spin-slow opacity-50"
       >
         <circle
-          cx={(size + 16) / 2}
-          cy={(size + 16) / 2}
-          r={(size + 10) / 2}
+          cx={(size + 20) / 2}
+          cy={(size + 20) / 2}
+          r={(size + 12) / 2}
           fill="none"
           stroke={palette.from}
-          strokeWidth="1.5"
-          strokeDasharray="6 10"
+          strokeWidth="1.4"
+          strokeDasharray="5 11"
         />
       </svg>
 
       {/* Main progress ring */}
-      <svg width={size} height={size} className="-rotate-90 drop-shadow-sm">
+      <svg width={size} height={size} className="-rotate-90">
         <defs>
           <linearGradient id={`ring-${gradId}`} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor={palette.from} />
@@ -100,7 +100,7 @@ export default function ScoreRing({ score = 0, size = 164, strokeWidth = 13 }) {
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          fill="rgba(255,255,255,0.85)"
+          fill="rgba(5, 8, 16, 0.72)"
           stroke={palette.track}
           strokeWidth={strokeWidth}
         />
@@ -119,12 +119,12 @@ export default function ScoreRing({ score = 0, size = 164, strokeWidth = 13 }) {
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span
-          className={`text-5xl font-black tracking-tight bg-gradient-to-br ${palette.text} bg-clip-text text-transparent`}
+          className={`font-display text-5xl font-bold tracking-tight bg-gradient-to-br ${palette.text} bg-clip-text text-transparent`}
         >
           {displayScore}
         </span>
-        <span className="text-[11px] font-bold uppercase tracking-widest text-slate-400 mt-0.5">
-          Match / 100
+        <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-slate-400 mt-1">
+          ATS Score
         </span>
       </div>
     </div>
