@@ -22,9 +22,9 @@ import {
 } from 'lucide-react'
 import ScoreRing from './ScoreRing'
 
-const BREAKDOWN_META = [
-  { key: 'skills', label: 'Skill Match', weight: '55%', bar: 'from-cyan-400 to-emerald-400', pill: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/25' },
-  { key: 'keywords', label: 'Keyword Overlap', weight: '20%', bar: 'from-sky-400 to-indigo-400', pill: 'text-sky-300 bg-sky-500/15 border-sky-400/25' },
+const BREAKDOWN_META = (semanticUsed) => [
+  { key: 'skills', label: 'Skill Match', weight: semanticUsed ? '50%' : '55%', bar: 'from-cyan-400 to-emerald-400', pill: 'text-cyan-300 bg-cyan-500/15 border-cyan-400/25' },
+  { key: 'keywords', label: semanticUsed ? 'Semantic Match' : 'Keyword Overlap', weight: semanticUsed ? '25%' : '20%', bar: 'from-sky-400 to-indigo-400', pill: 'text-sky-300 bg-sky-500/15 border-sky-400/25' },
   { key: 'experience', label: 'Experience Fit', weight: '15%', bar: 'from-amber-400 to-orange-400', pill: 'text-amber-300 bg-amber-500/15 border-amber-400/25' },
   { key: 'format', label: 'ATS & Format', weight: '10%', bar: 'from-emerald-400 to-teal-400', pill: 'text-emerald-300 bg-emerald-500/15 border-emerald-400/25' },
 ]
@@ -124,6 +124,16 @@ export default function ResultsView({ data, onReset }) {
                       ATS Heuristic Feedback
                     </span>
                   )}
+                  {meta.detected_industry && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 border border-amber-400/30 px-3 py-1 text-amber-300">
+                      {meta.detected_industry}
+                    </span>
+                  )}
+                  {meta.semantic_used && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 py-1 text-emerald-300">
+                      Semantic Vector AI
+                    </span>
+                  )}
                   {meta.processing_ms && (
                     <span className="rounded-full bg-white/5 px-2.5 py-1 text-slate-400">
                       {(meta.processing_ms / 1000).toFixed(1)}s
@@ -195,7 +205,7 @@ export default function ResultsView({ data, onReset }) {
 
         {/* Breakdown Bars */}
         <div className="relative mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 border-t border-white/10 pt-6">
-          {BREAKDOWN_META.map(({ key, label, weight, bar, pill }, i) => {
+          {BREAKDOWN_META(Boolean(meta.semantic_used)).map(({ key, label, weight, bar, pill }, i) => {
             const val = breakdown[key] ?? 0
             return (
               <div key={key} className="space-y-2">

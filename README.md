@@ -15,8 +15,9 @@ Laravel 12 Stateless API Gateway (:8002)
    ▼
 Python FastAPI (:8001)
    ├─ PDF/DOCX/TXT Extraction (PyMuPDF + pypdf + python-docx + optional Tesseract OCR)
-   ├─ Deterministic NLP Skill Matching & ATS Scoring
-   └─ Google Gemini API (gemini-2.5-flash) for tailored AI feedback
+   ├─ Gemini Embeddings (gemini-embedding-001) for true semantic vector similarity
+   ├─ Any-field dynamic skill matching & weighted ATS scoring
+   └─ Google Gemini AI (gemini-2.5-flash + automatic fallback) for coaching & rewrites
 ```
 
 ## Project Structure

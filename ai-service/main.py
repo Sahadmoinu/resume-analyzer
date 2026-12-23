@@ -1,3 +1,4 @@
+import asyncio
 import os
 import time
 from typing import Optional
@@ -10,6 +11,7 @@ from extractor import extract_text, is_tesseract_available
 from gemini_client import (
     build_fallback_feedback,
     check_gemini_health,
+    compute_semantic_similarity,
     generate_gemini_feedback,
     get_gemini_config,
 )
@@ -19,8 +21,8 @@ load_dotenv()
 
 app = FastAPI(
     title="AI Resume Analyzer FastAPI Service",
-    description="PDF/DOCX extraction, OCR fallback, NLP skill matching, and Google Gemini AI resume feedback.",
-    version="2.0.0",
+    description="PDF/DOCX extraction, OCR fallback, semantic vector embeddings, any-field dynamic skill matching, and Google Gemini AI coaching.",
+    version="3.0.0",
 )
 
 app.add_middleware(
@@ -38,6 +40,16 @@ API_KEY = os.getenv("AI_SERVICE_API_KEY", "").strip()
 def _verify_api_key(x_api_key: Optional[str]) -> None:
     if API_KEY and x_api_key != API_KEY:
         raise HTTPException(status_code=401, detail="Invalid internal API key.")
+
+
+def _label_for_score(score: int) -> str:
+    if score >= 80:
+        return "Strong Match"
+    if score >= 65:
+        return "Good Match"
+    if score >= 45:
+        return "Moderate Match"
+    return "Low Match"
 
 
 @app.get("/health")
@@ -62,7 +74,6 @@ async def analyze_resume(
     _verify_api_key(x_api_key)
     started = time.perf_counter()
 
-    # Reload .env dynamically only on missing key? Standard load_dotenv happens at startup.
     jd_text = (job_description or "").strip()
     if len(jd_text) < 20:
         raise HTTPException(
@@ -96,22 +107,44 @@ async def analyze_resume(
             ),
         )
 
+    # 1. Instant deterministic baseline (also used as fallback for AI-off or outages)
     analysis = score_match(extracted.text, jd_text)
     warnings = list(extracted.warnings)
 
     ai_used = False
-    ai_model = (model or get_gemini_config()["model"]).strip()
+    ai_model: Optional[str] = (model or get_gemini_config()["model"]).strip()
     ai_error: Optional[str] = None
+    semantic_used = False
+    semantic_raw_cosine: Optional[float] = None
+    embedding_model: Optional[str] = None
+    detected_industry: Optional[str] = None
+    scoring_mode = "deterministic"
 
     if use_ai:
+        # 2. Compute true vector semantic similarity + run Gemini any-field analysis concurrently
+        sem_task = asyncio.create_task(
+            compute_semantic_similarity(extracted.text, jd_text)
+        )
+        sem_score: Optional[int] = None
+        try:
+            sem_score, semantic_raw_cosine, embedding_model = await sem_task
+            if sem_score is not None:
+                semantic_used = True
+                analysis["score_breakdown"]["keywords"] = sem_score
+        except Exception as exc:
+            warnings.append(f"Semantic embeddings skipped ({exc}).")
+
         try:
             feedback = await generate_gemini_feedback(
                 resume_text=extracted.text,
                 job_description=jd_text,
                 analysis=analysis,
+                semantic_score=sem_score,
                 model_override=ai_model,
             )
             ai_used = True
+            ai_model = feedback.get("model", ai_model)
+            detected_industry = feedback.get("detected_industry")
         except Exception as exc:
             ai_error = str(exc)
             warnings.append(
@@ -121,19 +154,40 @@ async def analyze_resume(
     else:
         feedback = build_fallback_feedback(analysis)
 
-    # Merge any extra domain skills identified by Gemini (deduped case-insensitively)
-    existing_matched = {s["name"].lower() for s in analysis["skills"]["matched"]}
-    existing_missing = {s["name"].lower() for s in analysis["skills"]["missing"]}
+    # 3. Any-field dynamic skill matching & semantic re-scoring
+    if ai_used:
+        ai_matched = feedback.get("matched_skills", [])
+        ai_missing = feedback.get("missing_skills", [])
 
-    for extra in feedback.get("extra_matched_skills", []):
-        if extra.lower() not in existing_matched and extra.lower() not in existing_missing:
-            analysis["skills"]["matched"].append({"name": extra, "category": "AI Detected"})
-            existing_matched.add(extra.lower())
+        # Replace static IT-only lists with Gemini's industry-agnostic semantic skills when provided
+        if ai_matched or ai_missing:
+            analysis["skills"]["matched"] = ai_matched
+            analysis["skills"]["missing"] = ai_missing
+            total_ai = len(ai_matched) + len(ai_missing)
+            if total_ai > 0:
+                analysis["score_breakdown"]["skills"] = round((len(ai_matched) / total_ai) * 100)
+            scoring_mode = "semantic_ai" if semantic_used else "ai_dynamic"
+    elif semantic_used:
+        scoring_mode = "semantic_embeddings"
 
-    for extra in feedback.get("extra_missing_skills", []):
-        if extra.lower() not in existing_missing and extra.lower() not in existing_matched:
-            analysis["skills"]["missing"].append({"name": extra, "category": "AI Detected"})
-            existing_missing.add(extra.lower())
+    # Recalculate overall weighted ATS score from updated sub-scores
+    b = analysis["score_breakdown"]
+    if semantic_used:
+        overall = round(
+            b["skills"] * 0.50
+            + b["keywords"] * 0.25
+            + b["experience"] * 0.15
+            + b["format"] * 0.10
+        )
+    else:
+        overall = round(
+            b["skills"] * 0.55
+            + b["keywords"] * 0.20
+            + b["experience"] * 0.15
+            + b["format"] * 0.10
+        )
+    analysis["score"] = max(0, min(100, overall))
+    analysis["match_label"] = _label_for_score(analysis["score"])
 
     analysis["metrics"]["matched_skill_count"] = len(analysis["skills"]["matched"])
     analysis["metrics"]["missing_skill_count"] = len(analysis["skills"]["missing"])
@@ -169,6 +223,11 @@ async def analyze_resume(
             "page_count": extracted.page_count,
             "ocr_used": extracted.ocr_used,
             "ocr_available": extracted.ocr_available,
+            "scoring_mode": scoring_mode,
+            "detected_industry": detected_industry,
+            "semantic_used": semantic_used,
+            "semantic_cosine": semantic_raw_cosine,
+            "embedding_model": embedding_model if semantic_used else None,
             "ai_provider": "gemini" if ai_used else None,
             "ai_used": ai_used,
             "ai_model": ai_model if ai_used else None,
